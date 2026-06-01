@@ -1,0 +1,18 @@
+[project]
+name = "dvg-gtfs-gen"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "Aayush Rai",email = "aayushrai0911@gmail.com"}
+]
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas (>=3.0.3,<4.0.0)",
+    "requests (>=2.34.2,<3.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
