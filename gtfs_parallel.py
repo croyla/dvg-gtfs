@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 import pandas as pd
@@ -61,6 +61,7 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 CACHE_DIR = os.path.join("tmp", "api_cache")
 CACHE_TTL = 30 * 24 * 3600  # 1 month
 os.makedirs(CACHE_DIR, exist_ok=True)
+IGNORED = json.load(open("ignored.json"))
 
 logger.info(f"Starting Davangere KSRTC GTFS generation")
 
@@ -143,7 +144,7 @@ def fetch_all():
     routes = {}
     stops = {}
     def match_stop(stop_name: str, stop_lat: float, stop_lon: float): # Output is stop id
-        if f"{stop_lat}-{stop_lon}" in stops_raw:
+        if (f"{stop_lat}-{stop_lon}" in stops_raw) and stops_raw[f"{stop_lat}-{stop_lon}"][1] not in IGNORED["stops"]:
             stops[stops_raw[f"{stop_lat}-{stop_lon}"][1]] = {
                 'lat': stop_lat,
                 'lon': stop_lon,
@@ -184,6 +185,8 @@ def fetch_all():
             if schedule["routeid"] not in schedules:
                 schedules[schedule["routeid"]] = {"name": schedule["routename"], "trips": []}
             schedules[schedule["routeid"]]["trips"].append(schedule["tripid"])
+
+
     stops_request = cached_get(f"{BASE_URL}/GetBusStopData_KSRTC")
     if stops_request.status_code == 200:
         stops_raw = {f"{x['lattitude']}-{x['longitude']}": (x['stationname'], x['stationid']) for x in stops_request.json()}
@@ -195,15 +198,15 @@ def fetch_all():
 
     def process_trip(routeid: str, tripid: str):
         trip_stops = fetch_trip(tripid, routeid)
+        # trip_stops.sort(key=lambda z: datetime.strptime(z['time'], '%I:%M:%S %p').strftime('%H:%M:%S'))
         with lock:
             for stop in trip_stops:
                 matched = match_stop(stop['name'], stop['lat'], stop['lon'])
                 if not matched: # skip match fails
                     continue
-                if tripid not in stop_times:
-                    stop_times[tripid] = []
-                stop_times[tripid].append((matched, datetime.strptime(stop['time'], '%I:%M:%S %p').strftime('%H:%M:%S')))
-            trips.setdefault(routeid, set()).add(tripid)
+                stop_times.setdefault(tripid, []).append((matched, datetime.strptime(stop['time'], '%I:%M:%S %p').strftime('%H:%M:%S')))
+            if tripid in stop_times:
+                trips.setdefault(routeid, set()).add(tripid)
 
     all_tasks = [
         (routeid, tripid)
@@ -262,8 +265,8 @@ write_csv(trips_rows, f"{OUTPUT_DIR}/trips.txt")
 write_csv(stop_times_rows, f"{OUTPUT_DIR}/stop_times.txt")
 write_csv(stops_rows, f"{OUTPUT_DIR}/stops.txt")
 
-start_date = f""
-end_date = f""
+start_date = f"{datetime.now().strftime('%Y%m%d')}"
+end_date = f"{(datetime.now()+timedelta(days=180)).strftime('%Y%m%d')}"
 
 with open(f"{OUTPUT_DIR}/agency.txt", "w") as f:
     f.write(
